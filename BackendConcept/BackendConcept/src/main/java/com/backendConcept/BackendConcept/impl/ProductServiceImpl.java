@@ -3,6 +3,8 @@ package com.backendConcept.BackendConcept.impl;
 import java.util.List;
 
 import org.modelmapper.ModelMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.ScrollPosition;
@@ -17,6 +19,7 @@ import com.backendConcept.BackendConcept.entities.Product;
 import com.backendConcept.BackendConcept.entities.ScrollResponse;
 import com.backendConcept.BackendConcept.entities.YtProductDto;
 import com.backendConcept.BackendConcept.repositries.ProductRepository;
+import com.backendConcept.BackendConcept.services.ProductCacheService;
 import com.backendConcept.BackendConcept.services.ProductService;
 import com.backendConcept.BackendConcept.services.SpecificationService;
 
@@ -29,6 +32,9 @@ public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepository;
     private final ModelMapper modelMapper;
     private final SpecificationService specificationService;
+    private final ProductCacheService productCacheService;
+
+    private Logger log = LoggerFactory.getLogger(ProductServiceImpl.class);
 
     @Override
     public PaginatedResponse<YtProductDto> getAll(String search, Boolean live, Boolean outOfStock, Double minPrice,
@@ -56,6 +62,15 @@ public class ProductServiceImpl implements ProductService {
     public ScrollResponse<YtProductDto> getAllWithScroll(String search, Boolean live, Boolean outOfStock,
             Double minPrice, Double maxPrice, String scrollId, int pageSize, String sortBy, String sortDirection) {
 
+        log.debug("Cachecking cache for search={},live={},outOfSock={}", search, live, outOfStock);
+        ScrollResponse<YtProductDto> cachedScrollResponse = productCacheService.getCacheScrollResponse(search, live,
+                outOfStock, minPrice, maxPrice, scrollId, pageSize, sortBy, sortDirection);
+        if (cachedScrollResponse != null) {
+            log.debug("Cachecking cache for search={},live={},outOfSock={}", search, live, outOfStock);
+            return cachedScrollResponse;
+        }
+        log.debug("Cache miss,quering databaser");
+
         // Decode scroll position
         ScrollPosition position = ScrollPositionCode.decode(scrollId);
 
@@ -79,7 +94,9 @@ public class ProductServiceImpl implements ProductService {
                     .and(Sort.by(direction, "productId"));
         }
 
+        // if cache hit
         // fetch products using window API with fluent query
+        // statement is for actual db call
         Window<Product> window = productRepository.findBy(spec, query -> query.limit(pageSize)
                 .sortBy(sort)
                 .scroll(position));
@@ -95,13 +112,21 @@ public class ProductServiceImpl implements ProductService {
             nextScrollId = ScrollPositionCode.encode(nextPosition);
         }
 
-        // Build response
-        return ScrollResponse.<YtProductDto>builder()
+        ScrollResponse<YtProductDto> responseToReturn = ScrollResponse.<YtProductDto>builder()
                 .items(ytProductDtosList)
                 .scrollId(nextScrollId)
                 .hasNext(window.hasNext())
                 .pageSize(pageSize)
                 .build();
+
+        log.debug("caching scroll response for future requests ");
+
+        // ye cache me data store karta
+        productCacheService.cacheScrollReponse(responseToReturn, search, live, outOfStock, minPrice, maxPrice,
+                nextScrollId, pageSize, validatedSortBy, sortDirection);
+
+        // Build response
+        return responseToReturn;
     }
 
     public String validateAndMapSortField(String sortBy) {
