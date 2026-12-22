@@ -1,0 +1,1 @@
+alter table my_basket_products add column quantity int;

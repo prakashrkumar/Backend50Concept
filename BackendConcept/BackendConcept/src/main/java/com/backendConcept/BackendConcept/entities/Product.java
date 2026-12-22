@@ -62,4 +62,6 @@ public class Product extends BaseEntity {
         inverseJoinColumns = @JoinColumn(name = "category_id")
     )
     private Set<Category> categories = new LinkedHashSet<>();
+
+    private Integer quantity;
 }
