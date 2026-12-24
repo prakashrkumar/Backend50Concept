@@ -2,11 +2,10 @@ package com.backendConcept.BackendConcept;
 
 import java.util.List;
 
+import com.backendConcept.BackendConcept.config.AuthorWithBooksDto;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-
-import com.backendConcept.BackendConcept.entities.Author;
 import com.backendConcept.BackendConcept.repositries.AuthorRepository;
 
 import jakarta.transaction.Transactional;
@@ -24,14 +23,11 @@ class BackendConceptApplicationTests {
 	@Test
 	@Transactional
 	public void testQueryProblem() {
-//		List<Author> authors = authorRepository.findAll();
 
-		// reduce query
-//		method-1
-		List<Author> authors = authorRepository.findAuthorsWithBooks();
-		System.out.println("authors size is:" + authors.size());
-		authors.forEach(author -> {
-			System.out.println(author.getName() + "has number of books " + author.getBooks().size() + "");
+		List<AuthorWithBooksDto> authorWithBooksDtos = authorRepository.findAuthorsWithBooksDto();
+		System.out.println("Number of books"+ authorWithBooksDtos.size());
+		authorWithBooksDtos.forEach(item -> {
+			System.out.println("AuthorID -"+ item.getId()+":" +item.getAuthorName()+ ":"+ item.getBookName());
 		});
 	}
 }
